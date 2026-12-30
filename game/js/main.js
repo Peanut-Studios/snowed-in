@@ -11,7 +11,7 @@ import { Saver } from './save.js';
 const params = new URLSearchParams(location.search); const manual = params.has('manual'); // tests move the clock themselves
 const view = $('view'); const body = document.body; const audio = new Audio(); const saver = new Saver();
 const app = { game: new Game(), scale: 1, mode: '', want: null, soft: 1 }; const ui = new UI(app); app.ui = ui;
-const scene = new Scene(view, { shadows: params.get('shadows') !== '0' }); app.scene = scene; const gl = scene.r.getContext(); const dbg = gl.getExtension('WEBGL_debug_renderer_info'); const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown';
+let scene; try { scene = new Scene(view, { shadows: params.get('shadows') !== '0' }); } catch (e) { document.querySelector('#front .intro').innerHTML = '<p>Snowed In needs WebGL to draw the village, and this browser has it switched off. Try turning on hardware acceleration in the settings, or another browser.</p>'; throw e; } app.scene = scene; const gl = scene.r.getContext(); const dbg = gl.getExtension('WEBGL_debug_renderer_info'); const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown';
 
 function fit() { const w = innerWidth; const h = innerHeight; app.scale = Math.min(w / 1280, h / 720); $('ui').style.width = `${w / app.scale}px`; $('ui').style.height = `${h / app.scale}px`; $('ui').style.transform = `scale(${app.scale})`; const cap = 2560 * 1440; const px = Math.min(devicePixelRatio || 1, 2, Math.sqrt(cap / (w * h))); scene.resize(w, h, Number(params.get('px')) || (manual ? 1 : px * app.soft)); // ?px= is for tests without a graphics card
   wake(); if (manual && body.dataset.ready) paint(); }
