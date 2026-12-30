@@ -6,8 +6,8 @@ import { house, scenery, panes, lampPanes, train, hill } from './houses.js';
 import { objectGeometry, person, dog, sheep, horse, flagModel, COATS } from './objects.js';
 import { paintGround, paintPrints, KINDS } from './ground.js';
 import { SnowMesh } from './snowmat.js';
-import { FINDS, TRAILS, NODES, DOORS, HOMES, trailY, findY, FULL, BASE } from './logic.js';
-import { cellOf } from './snow.js';
+import { FINDS, TRAILS, NODES, DOORS, HOMES, trailY, findY, FULL, BASE, ROOFCELLS } from './logic.js';
+import { cellOf, ROOF } from './snow.js';
 
 const YAW = 0.42; const TILT = 0.92; const DIR = new THREE.Vector3(Math.sin(YAW) * Math.cos(TILT), Math.sin(TILT), Math.cos(YAW) * Math.cos(TILT)); const MID = 2.4; const LIFT = 200;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -46,7 +46,8 @@ export class Scene {
   }
   // A band that lies on the snow: along a circle, or along a line.
   band(l, pts) { const a = l.geometry.attributes.position; const { width } = l.userData; pts.forEach(([x, z, nx, nz], i) => { for (const e of [0, 1]) { const px = x + nx * (e ? width : 0); const pz = z + nz * (e ? width : 0); a.setXYZ(i * 2 + e, px, this.top(px, pz) + 0.05, pz); } }); a.needsUpdate = true; l.visible = true; }
-  circle(l, x, z, r, dash = 0) { const n = l.userData.count; this.band(l, Array.from({ length: n }, (_, i) => { const t = (i / (n - 1)) * Math.PI * 2; const g = dash && Math.floor((i / n) * dash) % 2 ? 0 : 1; return [x + Math.cos(t) * r, z + Math.sin(t) * r, Math.cos(t) * g, Math.sin(t) * g]; })); }
+  // A flat ring at one height. Seen from the fixed angle of the camera it always has the same shape, however rough the ground is.
+  flat(l, x, y, z, r, dash = 0) { const n = l.userData.count; const { width } = l.userData; const a = l.geometry.attributes.position; for (let i = 0; i < n; i++) { const t = (i / (n - 1)) * Math.PI * 2; const w = dash && Math.floor((i / n) * dash) % 2 ? 0 : width; const c = Math.cos(t); const s = Math.sin(t); a.setXYZ(i * 2, x + c * r, y, z + s * r); a.setXYZ(i * 2 + 1, x + c * (r + w), y, z + s * (r + w)); } a.needsUpdate = true; l.visible = true; }
   top(x, z) { return this.h ? this.h[cellOf(x, z)] : 0; }
 
   // ------------------------------------------------------------- the state of the game, taken in at once
@@ -69,8 +70,10 @@ export class Scene {
   pan(dx, dz) { this.to.x += dx * Math.cos(YAW) + dz * Math.sin(YAW); this.to.z += -dx * Math.sin(YAW) + dz * Math.cos(YAW); this.clampTo(); }
   fly(x, z, v) { this.to = { x, z, v: v || this.to.v }; this.clampTo(); }
   get perPx() { return this.at.v / this.size[1]; }
-  // Where a point of the stage lies on the snow. Cleared roofs do not get in the way.
-  pick(px, py) { const [w, h] = this.size; const v = new THREE.Vector3((px / w) * 2 - 1, 1 - (py / h) * 2, 0).unproject(this.cam); const t = (v.y - 9) / DIR.y; v.addScaledVector(DIR, -t); const st = 0.12; const sx = (DIR.x / DIR.y) * st; const sz = (DIR.z / DIR.y) * st; for (let y = 9; y > 0; y -= st) { v.x -= sx; v.z -= sz; if (v.x < 0 || v.z < 0 || v.x >= W || v.z >= D) continue; const c = cellOf(v.x, v.z); const top = this.h[c] - BASE[c] > 0.03 ? this.h[c] : 0; if (y - st <= top) break; } return { x: v.x, z: v.z, in: v.x >= -0.6 && v.z >= -0.6 && v.x <= W + 0.6 && v.z <= D + 0.6 }; }
+  // Where a point of the stage lies on the snow. A roof is in the way as a whole until its snow has slid off, and then not at all:
+  // going by single cells made the shovel jump between the roof and the ground behind it.
+  solid(c) { const i = ROOF[c]; if (this.h[c] - BASE[c] > 0.03) return this.h[c]; return i >= 0 && ROOFCELLS[i].length && !this.game.roofs[i] ? Math.min(BASE[c], FULL[c]) : 0; }
+  pick(px, py) { const [w, h] = this.size; const v = new THREE.Vector3((px / w) * 2 - 1, 1 - (py / h) * 2, 0).unproject(this.cam); const t = (v.y - 9) / DIR.y; v.addScaledVector(DIR, -t); const st = 0.12; const sx = (DIR.x / DIR.y) * st; const sz = (DIR.z / DIR.y) * st; let at = 0; for (let y = 9; y > 0; y -= st) { v.x -= sx; v.z -= sz; if (v.x < 0 || v.z < 0 || v.x >= W || v.z >= D) continue; const c = cellOf(v.x, v.z); if (y - st <= this.solid(c)) { at = y - st; break; } } return { x: v.x, y: at, z: v.z, in: v.x >= -0.6 && v.z >= -0.6 && v.x <= W + 0.6 && v.z <= D + 0.6 }; }
   screen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.cam); return [((v.x + 1) / 2) * this.size[0], ((1 - v.y) / 2) * this.size[1]]; }
 
   // ------------------------------------------------------------- snow in the air

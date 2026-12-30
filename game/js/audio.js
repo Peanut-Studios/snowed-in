@@ -9,10 +9,6 @@ const crunch = (d, R, at, len, gain, seed) => { const r = noise(seed); for (let 
 const BOX = [[1, 1], [2, 0.22], [3.01, 0.3], [5.4, 0.12], [8.9, 0.04]]; const BELL = [[0.5, 0.5], [1, 1], [1.19, 0.4], [1.5, 0.3], [2, 0.5], [2.74, 0.25], [4.1, 0.12]]; const WOOD = [[1, 1], [2.7, 0.35], [5.2, 0.12]]; const WARM = [[1, 1], [2, 0.35], [3, 0.12]];
 
 export const SOUNDS = {
-  scoop0: [0.2, (d, R) => { hiss(d, R, 0, 0.19, 1.4, 260, 2400, 0.012, 3); crunch(d, R, 0, 0.09, 0.5, 11); }],
-  scoop1: [0.2, (d, R) => { hiss(d, R, 0, 0.18, 1.4, 320, 2900, 0.01, 23); crunch(d, R, 0, 0.1, 0.55, 57); }],
-  scoop2: [0.22, (d, R) => { hiss(d, R, 0, 0.21, 1.5, 220, 2100, 0.014, 41); crunch(d, R, 0, 0.08, 0.45, 91); }],
-  crust: [0.15, (d, R) => { crunch(d, R, 0, 0.09, 1, 5); thud(d, R, 0, 260, 130, 0.07, 0.5); }],
   track: [0.12, (d, R) => { thud(d, R, 0, 190, 90, 0.09, 0.8); crunch(d, R, 0.01, 0.05, 0.5, 31); }],
   find: [1.5, (d, R) => { [74, 79, 83].forEach((m, i) => tone(d, R, i * 0.09, m, 1.2, 0.4, BOX, 0.001)); }],
   back: [1.7, (d, R) => { [74, 79, 83, 86].forEach((m, i) => tone(d, R, i * 0.1, m, 1.3, 0.36, BOX, 0.001)); tone(d, R, 0, 55, 1.2, 0.3, WARM, 0.006); }],
@@ -28,8 +24,14 @@ export const SOUNDS = {
   whistle: [2.6, (d, R) => { for (const [t, l] of [[0, 0.5], [0.72, 1.7]]) { const i0 = Math.floor(t * R); const n = Math.floor(l * R); for (const [f, a] of [[466, 0.4], [587, 0.34], [698, 0.26]]) { let p = 0; for (let i = 0; i < n; i++) { p += (TAU * f * (1 + 0.004 * Math.sin((i / R) * 34))) / R; const q = i / n; d[i0 + i] += (Math.sin(p) + 0.25 * Math.sin(p * 2)) * a * Math.min(1, i / (0.05 * R)) * Math.min(1, (1 - q) * 7); } } hiss(d, R, t, l, 0.5, 900, 3200, 0.05, 5); } }],
   steam: [2.4, (d, R) => { for (let i = 0; i < 7; i++) hiss(d, R, i * (0.26 + i * 0.02), 0.24, 0.9, 260, 1900, 0.02, 5 + i); }],
 };
-const QUIET = { scoop0: 0.34, scoop1: 0.34, scoop2: 0.34, crust: 0.36, track: 0.4, no: 0.4, paper: 0.3, flag: 0.5, horse: 0.5, bark: 0.4, steam: 0.4, whistle: 0.42 };
+const QUIET = { track: 0.3, no: 0.4, paper: 0.3, flag: 0.5, horse: 0.5, bark: 0.4, steam: 0.4, whistle: 0.42 };
 export function render(name, rate) { const [len, fn] = SOUNDS[name]; const d = new Float32Array(Math.ceil(len * rate)); fn(d, rate); let peak = 0; for (const v of d) peak = Math.max(peak, Math.abs(v)); const top = QUIET[name] || 0.6; if (peak) for (let i = 0; i < d.length; i++) d[i] *= top / peak; return d; }
+// Snow sliding off a shovel: soft low noise without a beat in it, made to loop without a seam.
+export function renderSnow(rate) {
+  const n = Math.floor(3.7 * rate); const x = Math.floor(0.4 * rate); const r = noise(77); const raw = new Float32Array(n + x); let a = 0; let b = 0; let c = 0; const k1 = 1 - Math.exp((-TAU * 900) / rate); const k2 = 1 - Math.exp((-TAU * 170) / rate);
+  for (let i = -2000; i < n + x; i++) { a += k1 * (r() - a); b += k1 * (a - b); c += k2 * (b - c); if (i >= 0) raw[i] = b - c; } const d = raw.slice(0, n); for (let i = 0; i < x; i++) { const q = i / x; d[i] = raw[i] * Math.sqrt(q) + raw[n + i] * Math.sqrt(1 - q); }
+  let sum = 0; for (const v of d) sum += v * v; const g = 0.05 / Math.sqrt(sum / n); for (let i = 0; i < n; i++) d[i] *= g; return d;
+}
 export function renderNote(m, rate) { const low = m < 62; const d = new Float32Array(Math.ceil((low ? 2.6 : 2.2) * rate)); tone(d, rate, 0, m, low ? 2.5 : 2.1, 0.5, low ? WARM : BOX, low ? 0.02 : 0.001); return d; }
 
 // [beat, note] in three-four time, one note for each of the seventeen homes; then the bass and the after-beats.
@@ -38,22 +40,26 @@ const BASS = [43, 50, 48, 50, 42, 43, 50, 43]; const BEAT = 0.52;
 const CHORD = [[59, 62], [57, 62], [60, 64], [57, 62], [57, 60], [59, 62], [57, 60], [59, 62]];
 
 export class Audio {
-  constructor() { this.on = true; this.music = true; this.homes = 0; try { const s = JSON.parse(localStorage.getItem(STORE)); if (s) { this.on = s.on !== false; this.music = s.music !== false; } } catch { /* no storage */ } this.buf = {}; this.notes = {}; this.log = []; this.lastDig = 0; }
-  store() { try { localStorage.setItem(STORE, JSON.stringify({ on: this.on, music: this.music })); } catch { /* no storage */ } }
+  constructor() { this.on = true; this.music = true; this.digging = true; this.homes = 0; try { const s = JSON.parse(localStorage.getItem(STORE)); if (s) { this.on = s.on !== false; this.music = s.music !== false; this.digging = s.digging !== false; } } catch { /* no storage */ } this.buf = {}; this.notes = {}; this.log = []; }
+  store() { try { localStorage.setItem(STORE, JSON.stringify({ on: this.on, music: this.music, digging: this.digging })); } catch { /* no storage */ } }
   // Browsers only allow sound after a click, so the first press starts it.
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; this.ctx = new C({ latencyHint: 'interactive' }); const c = this.ctx;
-    this.out = c.createGain(); this.out.gain.value = this.on ? 0.9 : 0; this.out.connect(c.destination); this.sfx = c.createGain(); this.sfx.gain.value = 0.85; this.sfx.connect(this.out); this.mus = c.createGain(); this.mus.gain.value = this.music ? 0.3 : 0; this.mus.connect(this.out);
-    this.make = (d) => { const b = c.createBuffer(1, d.length, c.sampleRate); b.copyToChannel(d, 0); return b; }; for (const n of ['scoop0', 'scoop1', 'scoop2', 'crust', 'track', 'find']) this.buf[n] = this.make(render(n, c.sampleRate));
+    this.out = c.createGain(); this.out.gain.value = this.on ? 0.9 : 0; this.out.connect(c.destination); this.sfx = c.createGain(); this.sfx.gain.value = 0.85; this.sfx.connect(this.out); this.mus = c.createGain(); this.mus.gain.value = this.music ? 0.22 : 0; this.mus.connect(this.out);
+    this.make = (d) => { const b = c.createBuffer(1, d.length, c.sampleRate); b.copyToChannel(d, 0); return b; }; for (const n of ['track', 'find']) this.buf[n] = this.make(render(n, c.sampleRate));
     const rest = Object.keys(SOUNDS).filter((n) => !this.buf[n]); const more = () => { const n = rest.shift(); if (n && !this.buf[n]) this.buf[n] = this.make(render(n, c.sampleRate)); if (rest.length) setTimeout(more, 25); }; setTimeout(more, 60);
     this.nextAt = c.currentTime + 14; clearInterval(this.timer); this.timer = setInterval(() => this.schedule(), 800); document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else c.resume(); });
   }
   play(name, gain = 1, rate = 1) { if (!this.ctx || !this.on) return; if (!this.buf[name]) { if (!SOUNDS[name]) return; this.buf[name] = this.make(render(name, this.ctx.sampleRate)); } const s = this.ctx.createBufferSource(); s.buffer = this.buf[name]; s.playbackRate.value = rate; const g = this.ctx.createGain(); g.gain.value = gain; s.connect(g); g.connect(this.sfx); s.start(); if (this.log.length < 400) this.log.push(name); }
-  // While digging: one scoop after the other, lower and fuller the more comes off; a crunch when a crust holds.
-  dig(got, now) { if (now - this.lastDig < 0.135) return; this.lastDig = now; const r = Math.random(); if (got > 0) this.play(`scoop${Math.floor(r * 3)}`, 0.62 + 0.3 * r, 1.12 - Math.min(0.3, got * 0.05) + (Math.random() - 0.5) * 0.16); else this.play('crust', 0.6, 0.9 + r * 0.25); }
+  // While digging: one soft sound that follows the hand. Louder when it moves fast, silent when it rests, duller on a crust.
+  dig(speed, got) {
+    if (!this.ctx) return; const c = this.ctx; if (!this.bed) { const s = c.createBufferSource(); s.buffer = this.make(renderSnow(c.sampleRate)); s.loop = true; const f = this.tone = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 0.3; this.bed = c.createGain(); this.bed.gain.value = 0; s.connect(f); f.connect(this.bed); this.bed.connect(this.sfx); s.start(); }
+    const v = Math.min(1, speed / 11); const want = this.digging && v > 0.03 ? v * (got > 0 ? 1 : 0.4) : 0; this.level = (this.level || 0) + (want - (this.level || 0)) * 0.22; const t = c.currentTime; this.bed.gain.setTargetAtTime(this.level, t, 0.05); this.tone.frequency.setTargetAtTime(480 + 620 * this.level, t, 0.08); clearTimeout(this.bedT); this.bedT = setTimeout(() => this.hush(), 130);
+  }
+  hush() { clearTimeout(this.bedT); this.level = 0; if (this.bed) this.bed.gain.setTargetAtTime(0, this.ctx.currentTime, 0.07); }
   note(m, at, gain) { if (!this.notes[m]) this.notes[m] = this.make(renderNote(m, this.ctx.sampleRate)); const s = this.ctx.createBufferSource(); s.buffer = this.notes[m]; const g = this.ctx.createGain(); g.gain.value = gain; s.connect(g); g.connect(this.mus); s.start(at); }
   // The tune as far as the village has it.
   tune(at, n, bass = true, g = 0.8) { if (!this.ctx) return; TUNE.slice(0, n).forEach(([b, m]) => this.note(m, at + b * BEAT, g)); if (bass) for (let bar = 0; bar < 8; bar++) { this.note(BASS[bar], at + bar * 3 * BEAT, 0.7); for (const q of [1, 2]) for (const m of CHORD[bar]) this.note(m, at + (bar * 3 + q) * BEAT, 0.16); } }
-  schedule() { const c = this.ctx; if (!c || c.state !== 'running' || !this.on || !this.music || this.homes < 1) { if (c) this.nextAt = Math.max(this.nextAt, c.currentTime + 4); return; } if (c.currentTime + 1 < this.nextAt) return; const t = Math.max(this.nextAt, c.currentTime + 0.1); this.tune(t, this.homes, true, 0.62); this.nextAt = t + 24 * BEAT + 9 + Math.random() * 14; }
-  set(what, v) { this[what] = v; this.store(); if (!this.ctx) return; const t = this.ctx.currentTime; if (what === 'on') this.out.gain.setTargetAtTime(v ? 0.9 : 0, t, 0.02); else this.mus.gain.setTargetAtTime(v ? 0.3 : 0, t, 0.2); }
+  schedule() { const c = this.ctx; if (!c || c.state !== 'running' || !this.on || !this.music || this.homes < 1) { if (c) this.nextAt = Math.max(this.nextAt, c.currentTime + 4); return; } if (c.currentTime + 1 < this.nextAt) return; const t = Math.max(this.nextAt, c.currentTime + 0.1); this.tune(t, this.homes, true, 0.62); this.nextAt = t + 24 * BEAT + 70 + Math.random() * 60; }
+  set(what, v) { this[what] = v; this.store(); if (!this.ctx) return; const t = this.ctx.currentTime; if (what === 'on') this.out.gain.setTargetAtTime(v ? 0.9 : 0, t, 0.02); else if (what === 'music') this.mus.gain.setTargetAtTime(v ? 0.22 : 0, t, 0.2); }
 }
