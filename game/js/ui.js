@@ -30,7 +30,13 @@ export class UI {
     $('asks').innerHTML = l.length ? `<h3>Lost in the snow</h3>${list.slice(0, show).map((f) => `<button class="ask ${f === want ? 'on' : ''}" data-act="want" data-id="${f.id}"><span class="top"><span>${esc(HOMES[f.owner].who)}</span><span class="day">${dayOf(f.day)}</span></span>${f === want || l.length <= 2 ? `<p>${esc(f.ask)}</p>` : `<p>${esc(f.ask.length > 58 ? `${f.ask.slice(0, 54).replace(/[\s,.]+\S*$/, '')} ...` : f.ask)}</p>`}</button>`).join('')}${l.length > show ? `<button class="more" data-act="book">${l.length - show} more in the book</button>` : ''}` : '';
     document.querySelectorAll('#pole i').forEach((e) => e.classList.toggle('want', !!want && Number(e.dataset.day) === want.day));
   }
-  mark(y, full) { const m = $('mark'); if (y == null) { m.classList.remove('on'); return; } const f = Math.max(0, Math.min(1, y / full)); let d = 1; while (d < 9 && F[d] < f - 0.002) d++; m.style.top = `${(1 - f) * 100}%`; const t = y < 0.05 ? 'Ground' : dayOf(d); if (m.textContent !== t) m.textContent = t; m.classList.add('on'); }
+  // The sign on the snow pole. f is the share of the full depth, null where there is no snow to measure. With dt it is digging time:
+  // the sign glides, and changes its day only once a new day has held for a moment.
+  mark(f, dt = 0) {
+    const m = $('mark'); if (f == null) { if (!dt) { m.classList.remove('on'); this.at = null; } return; } const day = (v) => { if (v * 5.35 < 0.05) return 0; let d = 1; while (d < 9 && F[d] < v - 0.002) d++; return d; };
+    if (!dt || this.at == null) { this.at = f; this.markDay = day(f); this.held = 0; } else { this.at += (f - this.at) * (1 - Math.exp(-dt / 0.55)); const d = day(this.at); this.held = d === this.markDay ? 0 : (this.held || 0) + dt; if (this.held > 0.35) { this.markDay = d; this.held = 0; } }
+    m.style.top = `${((1 - Math.max(0, Math.min(1, this.at))) * 100).toFixed(2)}%`; const t = this.markDay ? dayOf(this.markDay) : 'Ground'; if (m.textContent !== t) m.textContent = t; m.classList.add('on');
+  }
 
   // ------------------------------------------------------------- tools
   tools() {
