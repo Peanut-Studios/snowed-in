@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowed In</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2327424f'/%3E%3Cpath d='M6 20 16 9l10 11v3H6z' fill='%23b5332a'/%3E%3Cpath d='M0 21q8-5 16 0t16 0v11H0z' fill='%23fbfcff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+</head>
+<body class="title">
+<canvas id="view"></canvas>
+<div id="ui">
+  <div id="labels"></div>
+  <div id="floats"></div>
+  <div id="plate" class="wood">
+    <div class="big"><b id="left">50,000</b><span>barrows of snow</span></div>
+    <div class="small"><span><b id="people">0</b> of 43 home</span><span><b id="count">0</b> of 66 found</span></div>
+  </div>
+  <div id="asks"></div>
+  <div id="hint"></div>
+  <div id="card" class="paper"></div>
+  <div id="stake" aria-hidden="true"><div id="pole"></div><i id="mark"></i></div>
+  <div id="tools"></div>
+  <div id="cheer"></div>
+  <div id="modal"><div id="sheet" class="paper"></div></div>
+  <div id="front">
+    <h1>Snowed In</h1>
+    <div class="intro"><p>It snowed for nine days. All forty-three people of Upper Tessel are sitting in your train, in the tunnel, where it is warm.</p>
+    <p>You are the stoker. Yours is the only shovel that is not under the snow.</p></div>
+    <div class="row" id="frontRow"></div>
+  </div>
+  <div id="end"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
